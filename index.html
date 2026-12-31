@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Chấm công</title>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--ember:#d9501a;--ember2:#ffb15c;--ink:#231b16;--mute:#6f6158}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.5 "Be Vietnam Pro",system-ui,sans-serif;background:#fff8f1;color:var(--ink);min-height:100vh}
+header{background:radial-gradient(120% 90% at 50% 120%,#7a2e12 0,#2b211c 55%,#1f1915 100%);color:#fff;padding:20px 20px 36px;text-align:center}
+.shop{font-size:15px;color:var(--ember2);font-weight:600;min-height:23px}
+.clock{font-size:clamp(48px,16vw,72px);font-weight:800;line-height:1;margin:6px 0 4px;font-variant-numeric:tabular-nums}
+.date{color:#e9d9cc;font-size:15px}
+main{max-width:460px;margin:-20px auto 40px;padding:0 16px}
+.card{background:#fff;border-radius:18px;padding:20px;box-shadow:0 8px 28px rgba(60,30,10,.12)}
+h2{margin:0 0 6px;font-size:22px;line-height:1.25}
+p{margin:0}
+.sub{color:var(--mute)}
+label{display:block;font-weight:600;font-size:15px;margin:14px 0 6px}
+label:first-child{margin-top:0}
+select,input{width:100%;font:inherit;font-size:17px;padding:12px 14px;border:1.5px solid #d8c9bd;border-radius:12px;background:#fff;color:var(--ink);min-height:50px}
+select:focus,input:focus,button:focus-visible,a:focus-visible{outline:3px solid rgba(242,103,42,.45);outline-offset:1px}
+.status{margin:14px 0 0;color:var(--mute);min-height:24px}
+button{font:800 20px "Be Vietnam Pro",system-ui,sans-serif;cursor:pointer;border:0;border-radius:16px;min-height:64px;color:#fff;background:var(--ember)}
+button.dark{background:#2b211c}
+button:disabled{opacity:.5}
+button.dim{opacity:.45}
+.wide{display:block;width:100%;margin-top:16px}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+.link{background:none;color:#b8400f;font-size:16px;font-weight:600;min-height:48px;width:100%;text-decoration:underline;margin-top:10px}
+.msg{margin-top:16px;padding:14px 16px;border-radius:14px;font-weight:600}
+.msg:empty{display:none}
+.ok{background:#e7f7ee;color:#11603a}.bad{background:#fdeaea;color:#8f1f1f}.info{background:#fff3e6;color:#7a3c0f}
+.msg b{font-size:21px;display:block}
+.pin{font-size:28px;letter-spacing:.12em;font-weight:800}
+.test{background:#ffe08a;color:#4a3500;font-weight:600;text-align:center;padding:10px 16px}
+.foot{text-align:center;color:var(--mute);font-size:14px;margin-top:16px}
+[hidden]{display:none!important}
+#cam{position:fixed;inset:0;background:#14100d;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:16px;z-index:9;text-align:center}
+#cam p{font-size:18px;font-weight:600}
+#view{width:min(84vw,52vh);aspect-ratio:3/4;border-radius:24px;object-fit:cover;transform:scaleX(-1);background:#000}
+#cam div{display:grid;grid-template-columns:1fr 2fr;gap:12px;width:100%;max-width:420px}
+#cam .dark{background:#4a3d35}
+</style>
+</head>
+<body>
+<div class="test" id="test" hidden>Đang chạy thử: chưa ghi vào bảng công</div>
+<header><div class="shop" id="shop"></div><div class="clock" id="clock">--:--</div><div class="date" id="date"></div></header>
+<main><div class="card" id="app"><p class="sub">Đang tải danh sách nhân viên…</p></div><p class="foot" id="foot"></p></main>
+<div id="cam" hidden>
+  <p>Nhìn thẳng vào camera</p>
+  <video id="view" autoplay playsinline muted></video>
+  <div><button class="dark" id="camNo">HUỶ</button><button id="camYes">CHỤP</button></div>
+</div>
+<input type="file" id="file" accept="image/*" capture="user" hidden>
+<script>
+(function () {
+'use strict';
+var API = 'https://script.google.com/macros/s/AKfycby4fDwmfZ610-NKEUxNzZtnw53g9T-PG_zfpyv1KX8H_2Mdez-JK1ptHq-GhhOlctnKZQ/exec';
+var $ = function (id) { return document.getElementById(id); };
+var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); };
+var store = {
+  get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+};
+var QR = new URLSearchParams(location.search).get('qr') || '';
+var B = null, busy = false, stream = null;
+var DAYS = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+var p2 = function (n) { return (n < 10 ? '0' : '') + n; };
+function tick() {
+  var d = new Date();
+  $('clock').textContent = p2(d.getHours()) + ':' + p2(d.getMinutes());
+  $('date').textContent = DAYS[d.getDay()] + ', ' + p2(d.getDate()) + '/' + p2(d.getMonth() + 1) + '/' + d.getFullYear();
+}
+tick(); setInterval(tick, 1000);
+
+function call(fn, arg) {
+  arg = arg || {}; arg.qr = QR;
+  var ctl = new AbortController(), t = setTimeout(function () { ctl.abort(); }, 45000);
+  // text/plain: tránh bước hỏi trước (preflight) mà Apps Script không trả lời được
+  return fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: fn, arg: arg }), signal: ctl.signal })
+    .then(function (r) { return r.json(); })
+    .catch(function () { throw new Error('Mạng chậm hoặc mất kết nối. Tải lại trang xem đã ghi nhận chưa, rồi thử lại.'); })
+    .finally(function () { clearTimeout(t); });
+}
+function deviceId() {
+  var id = store.get('cc_device');
+  if (!id) { id = 'w' + Math.random().toString(36).slice(2, 11) + Date.now().toString(36); store.set('cc_device', id); }
+  return store.get('cc_device') === id ? id : '';
+}
+// Lấy vị trí tốt nhất trong tối đa 15 giây, đủ chính xác thì dừng sớm
+function getPos() {
+  return new Promise(function (res, rej) {
+    if (!navigator.geolocation) return rej(new Error('Trình duyệt này không hỗ trợ định vị. Hãy mở bằng Safari hoặc Chrome.'));
+    var best = null, err = null, id, t;
+    var end = function () {
+      navigator.geolocation.clearWatch(id); clearTimeout(t);
+      if (best) res(best);
+      else rej(new Error(err && err.code === 1 ? 'Bạn chưa cho phép lấy vị trí. Vào cài đặt điện thoại, cho phép Safari/Chrome dùng Vị trí và bật "Vị trí chính xác", rồi tải lại trang.' : 'Không lấy được vị trí. Bật GPS, đứng chỗ thoáng rồi thử lại.'));
+    };
+    t = setTimeout(end, 15000);
+    id = navigator.geolocation.watchPosition(function (p) {
+      var c = p.coords;
+      if (!best || c.accuracy < best.acc) best = { lat: c.latitude, lng: c.longitude, acc: c.accuracy };
+      if (best.acc <= 30) setTimeout(end, 0);
+    }, function (e) { err = e; if (e.code === 1) setTimeout(end, 0); }, { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
+  });
+}
+function toJpeg(src, w, h) {
+  var k = Math.min(1, 320 / Math.max(w, h)), c = document.createElement('canvas');
+  c.width = Math.round(w * k); c.height = Math.round(h * k);
+  c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.65);
+}
+function stopCam() {
+  if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+  stream = null; $('view').srcObject = null; $('cam').hidden = true;
+}
+// Mở camera trước ngay trong trang. Trả về ảnh, hoặc null nếu bấm Huỷ
+function selfie() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return Promise.reject(new Error('nocam'));
+  return navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } } }).then(function (s) {
+    stream = s; var v = $('view'); v.srcObject = s; $('cam').hidden = false;
+    var pl = v.play(); if (pl && pl.catch) pl.catch(function () {});
+    return new Promise(function (res) {
+      $('camNo').onclick = function () { stopCam(); res(null); };
+      $('camYes').onclick = function () { if (!v.videoWidth) return; var j = toJpeg(v, v.videoWidth, v.videoHeight); stopCam(); res(j); };
+    });
+  });
+}
+function show(kind, html) { var m = $('msg'); m.className = 'msg ' + kind; m.innerHTML = html; if (html) m.scrollIntoView({ block: 'nearest' }); }
+
+function renderStaff() {
+  var depts = [];
+  B.staff.forEach(function (s) { if (depts.indexOf(s.dept) < 0) depts.push(s.dept); });
+  depts.sort(function (a, b) { return a.localeCompare(b, 'vi'); });
+  $('app').innerHTML = '<label for="dept">Bộ phận</label><select id="dept"><option value="">Chọn bộ phận</option>'
+    + depts.map(function (d) { return '<option>' + esc(d) + '</option>'; }).join('') + '</select>'
+    + '<label for="who">Bạn là ai?</label><select id="who"></select>'
+    + '<label for="pin">Mã PIN</label><input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="Nhập mã PIN">'
+    + '<p class="status" id="st" aria-live="polite"></p>'
+    + '<div class="btns"><button id="bin">VÀO CA</button><button class="dark" id="bout">RA CA</button></div>'
+    + '<div class="msg" id="msg" role="status"></div>'
+    + '<button class="link" id="toReg">Nhân viên mới, chưa có tên? Đăng ký tại đây</button>';
+  $('foot').textContent = 'Cần đứng trong phạm vi ' + B.radius + ' m quanh quán, bật GPS' + (B.photo ? ' và camera.' : '.');
+  var dept = $('dept'), who = $('who'), seq = 0;
+  function fill() {
+    who.innerHTML = '<option value="">' + (dept.value ? 'Chọn tên của bạn' : 'Chọn bộ phận trước') + '</option>'
+      + B.staff.filter(function (s) { return s.dept === dept.value; }).map(function (s) { return '<option value="' + esc(s.ma) + '">' + esc(s.name) + '</option>'; }).join('');
+    who.disabled = !dept.value;
+  }
+  function btns(next) {
+    $('bin').disabled = $('bout').disabled = busy || !who.value;
+    $('bin').classList.toggle('dim', next === 'Ra'); $('bout').classList.toggle('dim', next === 'Vào');
+  }
+  function refresh() {
+    var n = ++seq, st = $('st'); btns('');
+    if (!who.value) { st.textContent = ''; return Promise.resolve(); }
+    st.textContent = 'Đang kiểm tra ca làm…';
+    return call('getStatus', { ma: who.value }).then(function (s) {
+      if (n !== seq || !$('st')) return;
+      st.textContent = s.next === 'Ra' ? 'Bạn đang trong ca (vào lúc ' + s.since + ').' : s.lastType === 'Ra' && s.lastToday ? '✓ Bạn đã ra ca lúc ' + s.since + '.' : 'Bạn chưa vào ca.';
+      btns(s.next);
+    }, function () { if (n === seq && $('st')) st.textContent = 'Chưa kiểm tra được ca làm, bạn vẫn bấm chấm công được.'; });
+  }
+  var me = B.staff.filter(function (s) { return s.ma === store.get('cc_ma'); })[0];
+  if (me) dept.value = me.dept;
+  fill(); if (me) who.value = me.ma;
+  dept.onchange = function () { fill(); show('', ''); refresh(); };
+  who.onchange = function () { store.set('cc_ma', who.value); show('', ''); refresh(); };
+
+  function send(type, photo, cam, gps) {
+    show('info', 'Đang lấy vị trí GPS…');
+    return gps.then(function (g) {
+      if (g.err) throw g.err;
+      show('info', 'Đang ghi nhận…');
+      return call('checkIn', { ma: who.value, pin: $('pin').value.trim(), type: type, photo: photo, cam: cam, device: deviceId(), lat: g.lat, lng: g.lng, acc: g.acc });
+    }).then(function (r) {
+      busy = false;
+      if (!r.ok) { show('bad', esc(r.msg)); return refresh(); }
+      $('pin').value = '';
+      if (r.test) show('ok', '<b>Chạy thử thành công</b>' + esc(r.name) + ' · cách quán ' + esc(r.dist) + ' m. Chưa ghi vào bảng công.');
+      else show('ok', '<b>' + (r.type === 'Vào' ? 'Đã vào ca' : 'Đã ra ca') + ' lúc ' + esc(r.time) + '</b>' + esc(r.name) + (r.type === 'Ra' ? ' · ca làm ' + esc(r.hours) + ' giờ' : ''));
+      return refresh();
+    }).catch(function (e) { busy = false; show('bad', esc(e.message)); return refresh(); });
+  }
+  function start(type) {
+    if (busy) return;
+    if (!$('pin').value.trim()) { show('bad', 'Nhập mã PIN trước khi chấm công.'); $('pin').focus(); return; }
+    busy = true; btns(''); show('info', B.photo ? 'Đang mở camera…' : 'Đang lấy vị trí GPS…');
+    if (!B.photo) return send(type, '', '', gpsNow());
+    selfie().then(function (j) {
+      if (!j) { busy = false; show('', ''); return refresh(); }
+      return send(type, j, 'live', gpsNow());
+    }, function (e) {
+      stopCam(); busy = false; btns('');
+      show('bad', (e && e.name === 'NotAllowedError' ? 'Trang chưa được phép dùng camera. Cho phép camera trong cài đặt trình duyệt rồi tải lại trang.' : 'Không mở được camera. Nếu đang mở trong Zalo hoặc Facebook, hãy mở bằng Safari hoặc Chrome.')
+        + '<button class="link" id="alt">Vẫn không được? Chụp bằng ứng dụng Camera</button>');
+      $('alt').onclick = function () {
+        var f = $('file'); f.value = '';
+        f.onchange = function () {
+          if (!f.files[0]) return;
+          var img = new Image(), u = URL.createObjectURL(f.files[0]);
+          img.onload = function () { var j = toJpeg(img, img.naturalWidth, img.naturalHeight); URL.revokeObjectURL(u); busy = true; btns(''); send(type, j, 'file', gpsNow()); };
+          img.onerror = function () { show('bad', 'Không đọc được ảnh, hãy chụp lại.'); };
+          img.src = u;
+        };
+        f.click();
+      };
+    });
+  }
+  function gpsNow() { return getPos().catch(function (e) { return { err: e }; }); }
+  $('bin').onclick = function () { start('Vào'); };
+  $('bout').onclick = function () { start('Ra'); };
+  $('toReg').onclick = function () { if (!busy) renderReg(); };
+  refresh();
+}
+
+function renderReg() {
+  $('app').innerHTML = '<h2>Đăng ký nhân viên mới</h2><p class="sub">Điền đúng thông tin của bạn. Cần đứng tại quán và bật GPS.</p>'
+    + '<label for="rn">Họ và tên</label><input id="rn" autocomplete="name">'
+    + '<label for="rd">Ngày sinh</label><input id="rd" type="date">'
+    + '<label for="rc">Số CCCD (12 số)</label><input id="rc" inputmode="numeric" maxlength="12" autocomplete="off">'
+    + '<label for="rb">Bộ phận</label><select id="rb"><option value="">Chọn bộ phận</option>' + B.depts.map(function (d) { return '<option>' + esc(d) + '</option>'; }).join('') + '</select>'
+    + '<button class="wide" id="rs">GỬI ĐĂNG KÝ</button><div class="msg" id="msg" role="status"></div><button class="link" id="rk">Quay lại</button>';
+  $('rk').onclick = renderStaff;
+  $('rs').onclick = function () {
+    var a = { name: $('rn').value.trim(), dob: $('rd').value, cccd: $('rc').value.replace(/\D/g, ''), dept: $('rb').value };
+    var bad = a.name.split(/\s+/).length < 2 ? 'Nhập đầy đủ họ và tên.' : !a.dob ? 'Chọn ngày sinh.' : a.cccd.length !== 12 ? 'Số CCCD phải đủ 12 chữ số.' : !a.dept ? 'Chọn bộ phận.' : '';
+    if (bad) return show('bad', bad);
+    $('rs').disabled = $('rk').disabled = true; show('info', 'Đang lấy vị trí GPS…');
+    getPos().then(function (g) { a.lat = g.lat; a.lng = g.lng; a.acc = g.acc; show('info', 'Đang gửi đăng ký…'); return call('dangKy', a); }).then(function (r) {
+      if (!r.ok) throw new Error(r.msg);
+      B.staff.push({ ma: r.ma, name: r.name, dept: r.dept }); store.set('cc_ma', r.ma); renderStaff();
+      show('ok', '<b>Đăng ký thành công</b>' + esc(r.name) + ' · ' + esc(r.dept) + '<br>Mã PIN của bạn: <span class="pin">' + esc(r.pin) + '</span><br>Hãy nhớ mã này, nhập PIN rồi bấm VÀO CA.');
+    }).catch(function (e) { $('rs').disabled = $('rk').disabled = false; show('bad', esc(e.message)); });
+  };
+}
+
+function noQr(t) { $('app').innerHTML = '<h2>Quét mã QR tại quán</h2><p class="sub">' + esc(t) + '</p>'; }
+function boot() {
+  if (!QR) return noQr('Dùng camera điện thoại quét mã QR dán tại quán để mở trang chấm công.');
+  call('boot').then(function (r) {
+    if (r.noqr) return noQr(r.msg);
+    if (!r.ok) throw new Error(r.msg);
+    B = r; $('shop').textContent = r.shop; $('test').hidden = r.live; renderStaff();
+  }).catch(function (e) {
+    $('app').innerHTML = '<h2>Chưa tải được trang</h2><p class="sub">' + esc(e.message) + '</p><button class="wide" id="again">TẢI LẠI</button>';
+    $('again').onclick = function () { location.reload(); };
+  });
+}
+boot();
+})();
+</script>
+</body>
+</html>
